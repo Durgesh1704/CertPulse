@@ -1,0 +1,151 @@
+syntax = "proto3";
+
+package certpulse.runner.v1;
+
+option go_package = "certpulse-runner/proto/runnerpb";
+
+import "google/protobuf/timestamp.proto";
+
+service RunnerControlService {
+  rpc ConnectStream (stream RunnerMessage) returns (stream ControlMessage);
+  rpc Ping (HeartbeatRequest) returns (HeartbeatResponse);
+}
+
+message RunnerMessage {
+  string runner_id = 1;
+  string tenant_id = 2;
+  google.protobuf.Timestamp timestamp = 3;
+  oneof payload {
+    HeartbeatRequest heartbeat = 4;
+    JobResult job_result = 5;
+    DiscoveryPayload discovery_data = 6;
+    AuditLogBatch audit_batch = 7;
+    StreamReconcileRequest reconcile_request = 8;
+  }
+}
+
+message ControlMessage {
+  string job_id = 1;
+  google.protobuf.Timestamp timestamp = 2;
+  oneof command {
+    ExecuteJobCommand execute_job = 3;
+    CancelJobCommand cancel_job = 4;
+    ConfigureScannerCommand config_scanner = 5;
+    StreamReconcileResponse reconcile_response = 6;
+  }
+}
+
+message ExecuteJobCommand {
+  string job_id = 1;
+  string workflow_execution_id = 2;
+  JobActionType action_type = 3;
+  oneof typed_payload {
+    GenerateCsrPayload generate_csr = 4;
+    IssueCertPayload issue_cert = 5;
+    DeployCertPayload deploy_cert = 6;
+  }
+}
+
+enum JobActionType {
+  ACTION_UNSPECIFIED = 0;
+  ACTION_GENERATE_CSR = 1;
+  ACTION_ISSUE_CERT = 2;
+  ACTION_DEPLOY_CERT = 3;
+}
+
+message GenerateCsrPayload {
+  string common_name = 1;
+  repeated string san_domains = 2;
+  string key_algorithm = 3;
+  string vault_target_path = 4;
+}
+
+message IssueCertPayload {
+  string csr_pem = 1;
+  string ca_provider = 2;
+  string ca_endpoint_url = 3;
+  string ca_credentials_vault_path = 4;
+}
+
+message DeployCertPayload {
+  string cert_pem = 1;
+  string issuer_chain_pem = 2;
+  string target_host = 3;
+  int32 target_port = 4;
+  string deployment_mechanism = 5;
+  string reload_command = 6;
+}
+
+message JobResult {
+  string job_id = 1;
+  string workflow_execution_id = 2;
+  bool success = 3;
+  string error_code = 4;
+  string error_message = 5;
+  oneof typed_output {
+    GenerateCsrResult generate_csr_result = 6;
+    IssueCertResult issue_cert_result = 7;
+    DeployCertResult deploy_cert_result = 8;
+  }
+}
+
+message GenerateCsrResult {
+  string csr_pem = 1;
+  string vault_secret_version = 2;
+}
+
+message IssueCertResult {
+  string cert_pem = 1;
+  string issuer_chain_pem = 2;
+  string fingerprint_sha256 = 3;
+  google.protobuf.Timestamp valid_until = 4;
+}
+
+message DeployCertResult {
+  string target_host = 1;
+  bool reload_successful = 2;
+  int32 tls_handshake_status_code = 3;
+  int64 deployment_duration_ms = 4;
+}
+
+message CancelJobCommand {
+  string job_id = 1;
+  string reason = 2;
+}
+
+message ConfigureScannerCommand {
+  string scanner_config_json = 1;
+}
+
+message DiscoveryPayload {
+  string common_name = 1;
+  repeated string san_domains = 2;
+  string raw_pem = 3;
+  string discovery_source = 4;
+}
+
+message AuditLogBatch {
+  repeated string log_entries_json = 1;
+}
+
+message StreamReconcileRequest {
+  repeated string in_flight_job_ids = 1;
+}
+
+message StreamReconcileResponse {
+  repeated string acknowledge_completed_job_ids = 1;
+  repeated ExecuteJobCommand retransmit_jobs = 2;
+}
+
+message HeartbeatRequest {
+  string runner_id = 1;
+  string runner_version = 2;
+  double cpu_usage_pct = 3;
+  int64 memory_used_bytes = 4;
+  int32 active_jobs_count = 5;
+}
+
+message HeartbeatResponse {
+  bool acknowledged = 1;
+  google.protobuf.Timestamp server_time = 2;
+}
